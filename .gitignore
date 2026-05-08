@@ -1,0 +1,147 @@
+# ============================================================
+# TradeNex — .gitignore
+# Place this file in the root MZ_Peckers/ folder
+# ============================================================
+
+# ── Environment Variables ────────────────────────────────────
+# NEVER commit credentials or secrets
+.env
+.env.local
+.env.development
+.env.production
+.env.staging
+.env.test
+*.env
+
+# ── Node Modules ─────────────────────────────────────────────
+node_modules/
+**/node_modules/
+
+# ── Build Output ─────────────────────────────────────────────
+dist/
+build/
+**/dist/
+**/build/
+
+# ── Logs ─────────────────────────────────────────────────────
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+**/logs/
+**/*.log
+
+# ── Uploads (user-generated files) ───────────────────────────
+# Keep the folder but ignore its contents
+tradenex-backend/uploads/*
+!tradenex-backend/uploads/.gitkeep
+
+# ── Database ──────────────────────────────────────────────────
+*.mdf
+*.ldf
+*.bak
+*.sql.bak
+
+# ── OS Generated ─────────────────────────────────────────────
+# macOS
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+.AppleDouble
+.LSOverride
+
+# Windows
+Thumbs.db
+Thumbs.db:encdata
+ehthumbs.db
+ehthumbs_vista.db
+Desktop.ini
+$RECYCLE.BIN/
+*.cab
+*.msi
+*.msix
+*.msm
+*.msp
+*.lnk
+
+# Linux
+*~
+
+# ── IDE & Editor ─────────────────────────────────────────────
+# VS Code
+.vscode/
+!.vscode/extensions.json
+!.vscode/settings.json.example
+
+# JetBrains (WebStorm, IntelliJ)
+.idea/
+*.iml
+*.iws
+*.ipr
+.idea_modules/
+
+# Vim
+*.swp
+*.swo
+*~
+
+# Emacs
+\#*\#
+.\#*
+
+# Sublime Text
+*.sublime-project
+*.sublime-workspace
+
+# ── Testing ───────────────────────────────────────────────────
+coverage/
+.nyc_output/
+*.lcov
+test-results/
+playwright-report/
+cypress/screenshots/
+cypress/videos/
+
+# ── Package Manager ──────────────────────────────────────────
+# Yarn
+.yarn/cache
+.yarn/unplugged
+.yarn/build-state.yml
+.yarn/install-state.gz
+.pnp.*
+
+# pnpm
+.pnpm-store/
+
+# ── Vite ─────────────────────────────────────────────────────
+.vite/
+vite.config.js.timestamp-*
+
+# ── Temporary Files ───────────────────────────────────────────
+tmp/
+temp/
+*.tmp
+*.temp
+*.cache
+.cache/
+.parcel-cache/
+
+# ── Security — never commit these ────────────────────────────
+*.pem
+*.key
+*.cert
+*.crt
+*.p12
+*.pfx
+secrets/
+private/
+
+# ── Utility scripts with credentials ─────────────────────────
+generate-hashes.js
+fix-login.js
+test-db.js
