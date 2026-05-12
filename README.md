@@ -341,7 +341,7 @@ Before you begin, ensure you have:
 ### Step 1 — Database Setup
 
 1. Open **SSMS** and connect to your SQL Server instance
-2. Open a new query window and run the full `tradenex_complete.sql` script
+2. Open a new query window and run the full `tradenex_scripts.sql` script
 3. Verify all tables were created:
 
 ```sql
@@ -383,13 +383,6 @@ cd tradenex-backend
 # Install dependencies
 npm install
 
-# Create .env file (see Environment Variables section)
-cp .env.example .env
-# Edit .env with your DB credentials
-
-# Create required folders
-mkdir uploads logs
-
 # Generate password hashes and seed DB
 node generate-hashes.js
 
@@ -405,78 +398,9 @@ cd tradenex-frontend
 # Install dependencies
 npm install
 
-# Create .env file
-echo "VITE_API_URL=http://localhost:5000/api/v1" > .env
-
 # Start development server
 npm run dev
 ```
-
----
-
-## Environment Variables
-
-### Backend — `tradenex-backend/.env`
-
-```env
-# Server
-NODE_ENV=development
-PORT=5000
-
-# Database
-DB_SERVER=localhost
-DB_PORT=1433
-DB_DATABASE=TradeNex
-DB_WINDOWS_AUTH=false
-DB_USER=tradenex_user
-DB_PASSWORD=TradeNex@2024!
-DB_ENCRYPT=true
-DB_TRUST_SERVER_CERTIFICATE=true
-DB_POOL_MAX=10
-DB_POOL_MIN=0
-DB_POOL_IDLE_TIMEOUT=30000
-
-# JWT — generate with:
-# node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
-JWT_SECRET=your_64_char_hex_secret_here
-JWT_EXPIRES_IN=15m
-JWT_REFRESH_SECRET=your_different_64_char_hex_secret_here
-JWT_REFRESH_EXPIRES_IN=7d
-
-# CORS
-CORS_ORIGIN=http://localhost:5173
-
-# File Uploads
-MAX_FILE_SIZE_MB=5
-UPLOAD_PATH=./uploads
-```
-
-### Frontend — `tradenex-frontend/.env`
-
-```env
-VITE_API_URL=http://localhost:5000/api/v1
-```
-
----
-
-## Running the App
-
-Open **two terminals** simultaneously:
-
-**Terminal 1 — Backend:**
-```bash
-cd tradenex-backend
-npm run dev
-# Server running at http://localhost:5000
-```
-
-**Terminal 2 — Frontend:**
-```bash
-cd tradenex-frontend
-npm run dev
-# App running at http://localhost:5173
-```
-
 Open your browser at **http://localhost:5173**
 
 ---

@@ -1,18 +1,17 @@
 import { NavLink } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import {
-  LayoutDashboard, Package, ShoppingBag, FileText,
-  Users, Star, MessageSquare, BarChart2,
-} from 'lucide-react';
+import { LayoutDashboard, Package, ShoppingBag, FileText, Users, Star, MessageSquare, FolderOpen } 
+from 'lucide-react';
 
 const adminLinks = [
   { to: '/admin',          icon: LayoutDashboard, label: 'Dashboard'  },
-  { to: '/admin/users',    icon: Users,           label: 'Users'      },
+  // { to: '/admin/users',    icon: Users,           label: 'Users'      },
   { to: '/admin/products', icon: Package,         label: 'Products'   },
   { to: '/admin/orders',   icon: ShoppingBag,     label: 'Orders'     },
   { to: '/admin/quotes',   icon: FileText,        label: 'Quotes'     },
   { to: '/admin/reviews',  icon: Star,            label: 'Reviews'    },
   { to: '/admin/queries',  icon: MessageSquare,   label: 'Queries'    },
+  { to: '/admin/batches', icon: Package, label: 'Batches' },
 ];
 
 const customerLinks = [
@@ -21,6 +20,7 @@ const customerLinks = [
   { to: '/quotes',   icon: FileText,   label: 'My Quotes' },
   { to: '/queries',  icon: MessageSquare, label: 'My Queries' },
   { to: '/cart',     icon: ShoppingBag, label: 'Cart'     },
+  // { to: '/projects', icon: FolderOpen, label: 'My Projects' },
 ];
 
 export default function Sidebar() {

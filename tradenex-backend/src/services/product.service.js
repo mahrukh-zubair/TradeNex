@@ -7,40 +7,68 @@ const getProducts = async ({ search, categoryId, inStock, page = 1, limit = 12 }
   const req    = pool.request();
   const conds  = ['p.IsActive = 1'];
 
-  if (search) {
+  // Guard: only use filter if it has a real value
+  const cleanSearch     = search?.trim()     || null;
+  const cleanCategoryId = categoryId && !isNaN(+categoryId) ? +categoryId : null;
+  const cleanInStock    = inStock === 'true' ? true : null;
+
+  if (cleanSearch) {
     conds.push('(p.Name LIKE @search OR p.SKU LIKE @search OR p.Description LIKE @search)');
-    req.input('search', sql.NVarChar(200), `%${search}%`);
+    req.input('search', sql.NVarChar(200), `%${cleanSearch}%`);
   }
-  if (categoryId) {
+  if (cleanCategoryId) {
     conds.push('p.CategoryID = @catId');
-    req.input('catId', sql.Int, +categoryId);
+    req.input('catId', sql.Int, cleanCategoryId);
   }
-  if (inStock === 'true') conds.push('p.StockQty > 0');
+  if (cleanInStock) {
+    conds.push('p.StockQty > 0');
+  }
 
   const where = `WHERE ${conds.join(' AND ')}`;
   req.input('limit', sql.Int, +limit).input('offset', sql.Int, offset);
 
   const [data, cnt] = await Promise.all([
     req.query(`
-      SELECT p.ProductID, p.SKU, p.Name, p.BasePrice, p.StockQty, p.IsInStock,
-             p.HasTrademarkBadge, p.HasVerifiedSupplierLabel, p.IsActive, p.CreatedAt,
-             c.Name AS CategoryName, c.Slug AS CategorySlug,
-             img.ImageUrl AS PrimaryImageUrl,
-             CAST(ISNULL(AVG(CAST(r.Rating AS FLOAT)),0) AS DECIMAL(3,2)) AS AvgRating,
-             COUNT(DISTINCT r.ReviewID) AS ReviewCount
+      SELECT
+        p.ProductID,
+        p.SKU,
+        p.Name,
+        p.BasePrice,
+        p.StockQty,
+        p.IsInStock,
+        p.HasTrademarkBadge,
+        p.HasVerifiedSupplierLabel,
+        p.IsActive,
+        p.CreatedAt,
+        c.CategoryID,
+        c.Name AS CategoryName,
+        img.ImageUrl AS PrimaryImageUrl,
+        CAST(ISNULL(AVG(CAST(r.Rating AS FLOAT)), 0) AS DECIMAL(3,2)) AS AvgRating,
+        COUNT(DISTINCT r.ReviewID) AS ReviewCount
       FROM Products p
-      JOIN  Categories c ON p.CategoryID = c.CategoryID
-      LEFT JOIN (SELECT ProductID, MIN(ImageUrl) AS ImageUrl FROM ProductImages WHERE IsPrimary=1 GROUP BY ProductID) img
-             ON img.ProductID = p.ProductID
-      LEFT JOIN Reviews r ON r.ProductID = p.ProductID AND r.IsApproved = 1
+      JOIN Categories c ON p.CategoryID = c.CategoryID
+      LEFT JOIN (
+        SELECT ProductID, MIN(ImageUrl) AS ImageUrl
+        FROM ProductImages
+        WHERE IsPrimary = 1
+        GROUP BY ProductID
+      ) img ON img.ProductID = p.ProductID
+      LEFT JOIN Reviews r
+        ON r.ProductID = p.ProductID AND r.IsApproved = 1
       ${where}
-      GROUP BY p.ProductID,p.SKU,p.Name,p.BasePrice,p.StockQty,p.IsInStock,
-               p.HasTrademarkBadge,p.HasVerifiedSupplierLabel,p.IsActive,p.CreatedAt,
-               c.Name,c.Slug,img.ImageUrl
+      GROUP BY
+        p.ProductID, p.SKU, p.Name, p.BasePrice, p.StockQty, p.IsInStock,
+        p.HasTrademarkBadge, p.HasVerifiedSupplierLabel, p.IsActive, p.CreatedAt,
+        c.CategoryID, c.Name, img.ImageUrl
       ORDER BY p.CreatedAt DESC
       OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY
     `),
-    pool.request().query(`SELECT COUNT(DISTINCT p.ProductID) AS total FROM Products p JOIN Categories c ON p.CategoryID=c.CategoryID ${where}`),
+    pool.request().query(`
+      SELECT COUNT(DISTINCT p.ProductID) AS total
+      FROM Products p
+      JOIN Categories c ON p.CategoryID = c.CategoryID
+      ${where}
+    `),
   ]);
 
   return {
@@ -56,77 +84,147 @@ const getProductById = async (productId) => {
 
   const [prod, variants, images, reviews] = await Promise.all([
     pool.request().input('id', sql.Int, productId).query(`
-      SELECT p.*, c.Name AS CategoryName, c.Slug AS CategorySlug
-      FROM Products p JOIN Categories c ON p.CategoryID=c.CategoryID
-      WHERE p.ProductID=@id AND p.IsActive=1
+      SELECT
+        p.*,
+        c.Name       AS CategoryName,
+        c.CategoryID AS CategoryID
+      FROM Products p
+      JOIN Categories c ON p.CategoryID = c.CategoryID
+      WHERE p.ProductID = @id AND p.IsActive = 1
     `),
     pool.request().input('id', sql.Int, productId)
-      .query('SELECT * FROM ProductVariants WHERE ProductID=@id AND IsActive=1'),
+      .query('SELECT * FROM ProductVariants WHERE ProductID = @id AND IsActive = 1'),
     pool.request().input('id', sql.Int, productId)
-      .query('SELECT * FROM ProductImages WHERE ProductID=@id ORDER BY IsPrimary DESC, SortOrder ASC'),
+      .query('SELECT * FROM ProductImages WHERE ProductID = @id ORDER BY IsPrimary DESC, SortOrder ASC'),
     pool.request().input('id', sql.Int, productId).query(`
-      SELECT r.ReviewID, r.Rating, r.ReviewText, r.CreatedAt, u.FullName AS ReviewerName
-      FROM Reviews r JOIN Users u ON r.UserID=u.UserID
-      WHERE r.ProductID=@id AND r.IsApproved=1 ORDER BY r.CreatedAt DESC
+      SELECT
+        r.ReviewID, r.Rating, r.ReviewText, r.CreatedAt,
+        u.FullName AS ReviewerName
+      FROM Reviews r
+      JOIN Users u ON r.UserID = u.UserID
+      WHERE r.ProductID = @id AND r.IsApproved = 1
+      ORDER BY r.CreatedAt DESC
     `),
   ]);
 
   if (!prod.recordset.length) return null;
-  return { ...prod.recordset[0], variants: variants.recordset, images: images.recordset, reviews: reviews.recordset };
+  return {
+    ...prod.recordset[0],
+    variants: variants.recordset,
+    images:   images.recordset,
+    reviews:  reviews.recordset,
+  };
 };
 
 const getAllCategories = async () => {
   const pool = await getPool();
-  const res = await pool.request().query('SELECT * FROM Categories WHERE IsActive=1 ORDER BY Name');
+
+  // Check which columns exist to handle both old and new schema
+  const colCheck = await pool.request().query(`
+    SELECT COLUMN_NAME
+    FROM INFORMATION_SCHEMA.COLUMNS
+    WHERE TABLE_NAME = 'Categories'
+  `);
+
+  const cols    = colCheck.recordset.map(r => r.COLUMN_NAME.toLowerCase());
+  const hasSlug = cols.includes('slug');
+  const hasActive = cols.includes('isactive');
+
+  const selectCols = [
+    'CategoryID',
+    'Name',
+    hasSlug   ? 'Slug'     : 'NULL AS Slug',
+    hasActive ? 'IsActive' : '1 AS IsActive',
+    'CreatedAt',
+  ].join(', ');
+
+  const whereClause = hasActive ? 'WHERE IsActive = 1' : '';
+
+  const res = await pool.request().query(`
+    SELECT ${selectCols}
+    FROM Categories
+    ${whereClause}
+    ORDER BY Name
+  `);
+
   return res.recordset;
 };
 
-const createProduct = async (data, imageFiles) => {
+  const createProduct = async (data, imageFiles) => {
   const pool = await getPool();
 
-  // Coerce types — FormData sends everything as strings
-  const categoryId               = parseInt(data.categoryId);
+  // Replace the categoryId resolution block at the top of createProduct:
+let categoryId = data.categoryId ? parseInt(data.categoryId) : null;
+
+if (!categoryId) {
+  const catCheck = await pool.request()
+    .query(`SELECT CategoryID FROM Categories WHERE Name = 'Uncategorized'`);
+
+  if (catCheck.recordset.length) {
+    categoryId = catCheck.recordset[0].CategoryID;
+  } else {
+    // Check if Slug column exists before trying to insert it
+    const colCheck = await pool.request().query(`
+      SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+      WHERE TABLE_NAME = 'Categories' AND COLUMN_NAME = 'Slug'
+    `);
+    const hasSlug = colCheck.recordset.length > 0;
+
+    const catRes = await pool.request()
+      .input('name', sql.NVarChar(80), 'Uncategorized')
+      .query(hasSlug
+        ? `INSERT INTO Categories (Name, Slug) OUTPUT INSERTED.CategoryID VALUES (@name, 'uncategorized')`
+        : `INSERT INTO Categories (Name) OUTPUT INSERTED.CategoryID VALUES (@name)`
+      );
+    categoryId = catRes.recordset[0].CategoryID;
+  }
+}
   const sku                      = String(data.sku).trim();
   const name                     = String(data.name).trim();
-  const description              = data.description  || null;
+  const description              = data.description    || null;
   const specifications           = data.specifications || null;
   const basePrice                = parseFloat(data.basePrice);
   const stockQty                 = parseInt(data.stockQty) || 0;
   const hasTrademarkBadge        = data.hasTrademarkBadge === true || data.hasTrademarkBadge === 'true' ? 1 : 0;
   const hasVerifiedSupplierLabel = data.hasVerifiedSupplierLabel === true || data.hasVerifiedSupplierLabel === 'true' ? 1 : 0;
 
-  const res = await pool.request()
-    .input('catId',     sql.Int,            categoryId)
-    .input('sku',       sql.NVarChar(50),   sku)
-    .input('name',      sql.NVarChar(120),  name)
-    .input('desc',      sql.NVarChar(2000), description)
-    .input('specs',     sql.NVarChar(2000), specifications)
-    .input('price',     sql.Decimal(10,2),  basePrice)
-    .input('stock',     sql.Int,            stockQty)
-    .input('trademark', sql.Bit,            hasTrademarkBadge)
-    .input('verified',  sql.Bit,            hasVerifiedSupplierLabel)
-    .query(`
-      INSERT INTO Products
-        (CategoryID, SKU, Name, Description, Specifications,
-         BasePrice, StockQty, HasTrademarkBadge, HasVerifiedSupplierLabel)
-      OUTPUT INSERTED.ProductID
-      VALUES
-        (@catId, @sku, @name, @desc, @specs,
-         @price, @stock, @trademark, @verified)
-    `);
+  // ── Begin transaction ─────────────────────────────────────
+  const transaction = new sql.Transaction(pool);
+  await transaction.begin();
 
-  const productId = res.recordset[0].ProductID;
+  try {
+    const req0 = new sql.Request(transaction);
+    const productRes = await req0
+      .input('catId',     sql.Int,            categoryId)
+      .input('sku',       sql.NVarChar(50),   sku)
+      .input('name',      sql.NVarChar(120),  name)
+      .input('desc',      sql.NVarChar(2000), description)
+      .input('specs',     sql.NVarChar(2000), specifications)
+      .input('price',     sql.Decimal(10,2),  basePrice)
+      .input('stock',     sql.Int,            stockQty)
+      .input('trademark', sql.Bit,            hasTrademarkBadge)
+      .input('verified',  sql.Bit,            hasVerifiedSupplierLabel)
+      .query(`
+        INSERT INTO Products
+          (CategoryID, SKU, Name, Description, Specifications,
+           BasePrice, StockQty, HasTrademarkBadge, HasVerifiedSupplierLabel)
+        OUTPUT INSERTED.ProductID
+        VALUES
+          (@catId, @sku, @name, @desc, @specs,
+           @price, @stock, @trademark, @verified)
+      `);
 
-  // Insert variants
-  if (data.variants) {
-    try {
+    const productId = productRes.recordset[0].ProductID;
+
+    if (data.variants) {
       const parsed = typeof data.variants === 'string'
         ? JSON.parse(data.variants)
         : data.variants;
 
       for (const v of parsed) {
         if (!v.variantName?.trim() || !v.variantValue?.trim()) continue;
-        await pool.request()
+        const req1 = new sql.Request(transaction);
+        await req1
           .input('pid',   sql.Int,           productId)
           .input('vName', sql.NVarChar(60),  String(v.variantName).trim())
           .input('vVal',  sql.NVarChar(60),  String(v.variantValue).trim())
@@ -139,27 +237,32 @@ const createProduct = async (data, imageFiles) => {
             VALUES (@pid, @vName, @vVal, @delta, @stock)
           `);
       }
-    } catch (e) {
-      console.error('Variant insert error:', e.message);
     }
-  }
 
-  // Insert images
-  if (imageFiles?.length) {
-    for (let i = 0; i < imageFiles.length; i++) {
-      await pool.request()
-        .input('pid',       sql.Int,          productId)
-        .input('url',       sql.NVarChar(500), `/uploads/${imageFiles[i].filename}`)
-        .input('isPrimary', sql.Bit,           i === 0 ? 1 : 0)
-        .input('sort',      sql.Int,           i)
-        .query(`
-          INSERT INTO ProductImages (ProductID, ImageUrl, IsPrimary, SortOrder)
-          VALUES (@pid, @url, @isPrimary, @sort)
-        `);
+    if (imageFiles?.length) {
+      for (let i = 0; i < imageFiles.length; i++) {
+        const req2 = new sql.Request(transaction);
+        await req2
+          .input('pid',       sql.Int,          productId)
+          .input('url',       sql.NVarChar(500), `/uploads/${imageFiles[i].filename}`)
+          .input('isPrimary', sql.Bit,           i === 0 ? 1 : 0)
+          .input('sort',      sql.Int,           i)
+          .query(`
+            INSERT INTO ProductImages (ProductID, ImageUrl, IsPrimary, SortOrder)
+            VALUES (@pid, @url, @isPrimary, @sort)
+          `);
+      }
     }
-  }
 
-  return getProductById(productId);
+    // ── Commit ────────────────────────────────────────────
+    await transaction.commit();
+
+    return getProductById(productId);
+
+  } catch (err) {
+    await transaction.rollback();
+    throw err;
+  }
 };
 
 const updateProduct = async (productId, fields) => {

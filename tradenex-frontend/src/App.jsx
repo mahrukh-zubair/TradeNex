@@ -25,6 +25,11 @@ import AdminQuotes    from './pages/admin/AdminQuotes';
 import AdminReviews   from './pages/admin/AdminReviews';
 import AdminQueries   from './pages/admin/AdminQueries';
 
+import Projects    from './pages/customer/Projects';
+import ReorderPlan from './pages/customer/ReorderPlan';
+import AdminBatches from './pages/admin/AdminBatches';
+import ReorderFromOrder from './pages/customer/ReorderFormOrder';
+
 const Customer = ({ children }) => (
   <ProtectedRoute roles={['Customer']}>{children}</ProtectedRoute>
 );
@@ -57,6 +62,11 @@ export default function App() {
         <Route path="/orders/:id"   element={<Customer><OrderDetail /></Customer>} />
         <Route path="/quotes"       element={<Customer><Quotes /></Customer>} />
         <Route path="/queries"      element={<Customer><Queries /></Customer>} />
+        <Route path="/projects"  element={<Customer><Projects /></Customer>} />
+<Route path="/reorder"   element={<Customer><ReorderPlan /></Customer>} />
+<Route path="/reorder-order/:orderId"
+  element={<Customer><ReorderFromOrder /></Customer>}
+/>
 
         {/* Admin */}
         <Route path="/admin"          element={<Admin><AdminDashboard /></Admin>} />
@@ -66,6 +76,7 @@ export default function App() {
         <Route path="/admin/quotes"   element={<Admin><AdminQuotes /></Admin>} />
         <Route path="/admin/reviews"  element={<Admin><AdminReviews /></Admin>} />
         <Route path="/admin/queries"  element={<Admin><AdminQueries /></Admin>} />
+        <Route path="/admin/batches" element={<Admin><AdminBatches /></Admin>} />
 
         {/* Fallback */}
         <Route path="*" element={<Navigate to="/login" replace />} />

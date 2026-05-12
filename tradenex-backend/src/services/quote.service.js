@@ -134,41 +134,68 @@ const acceptQuote = async (quoteId, userId) => {
   if (!quote)
     throw Object.assign(new Error('Quote not found'), { statusCode: 404 });
   if (quote.Status !== 'Responded')
-    throw Object.assign(new Error('Quote must be in Responded status to accept'), { statusCode: 400 });
+    throw Object.assign(new Error('Quote must be Responded to accept'), { statusCode: 400 });
 
-  // Create an order from the quote items
-  const pool2 = await getPool();
-  const res   = await pool2.request()
-    .input('uid',   sql.Int,          userId)
-    .input('total', sql.Decimal(10,2), quote.AdminQuotedTotal)
-    .query(`
-      INSERT INTO Orders (UserID, Subtotal, Notes)
-      OUTPUT INSERTED.OrderID
-      VALUES (@uid, @total, 'Converted from Quote #${quoteId}')
-    `);
+  // ── Begin transaction ─────────────────────────────────────
+  const transaction = new sql.Transaction(pool);
+  await transaction.begin();
 
-  const orderId = res.recordset[0].OrderID;
+  try {
+    const req0 = new sql.Request(transaction);
+    const orderRes = await req0
+      .input('uid',   sql.Int,           userId)
+      .input('total', sql.Decimal(10,2), quote.AdminQuotedTotal)
+      .input('notes', sql.NVarChar(500), `Converted from Quote #${quoteId}`)
+      .query(`
+        INSERT INTO Orders (UserID, Subtotal, Notes)
+        OUTPUT INSERTED.OrderID
+        VALUES (@uid, @total, @notes)
+      `);
 
-  for (const item of quote.items) {
-    await pool2.request()
-      .input('oid',   sql.Int,          orderId)
-      .input('vid',   sql.Int,          item.VariantID)
-      .input('qty',   sql.Int,          item.Quantity)
-      .input('price', sql.Decimal(10,2), item.RequestedUnitPrice || item.BasePrice)
-      .query('INSERT INTO OrderItems (OrderID,VariantID,Quantity,UnitPrice) VALUES (@oid,@vid,@qty,@price)');
+    const orderId = orderRes.recordset[0].OrderID;
+
+    for (const item of quote.items) {
+      const req1 = new sql.Request(transaction);
+      await req1
+        .input('oid',   sql.Int,           orderId)
+        .input('vid',   sql.Int,           item.VariantID)
+        .input('qty',   sql.Int,           item.Quantity)
+        .input('price', sql.Decimal(10,2), item.RequestedUnitPrice || item.BasePrice)
+        .query(`
+          INSERT INTO OrderItems (OrderID, VariantID, Quantity, UnitPrice)
+          VALUES (@oid, @vid, @qty, @price)
+        `);
+    }
+
+    const req2 = new sql.Request(transaction);
+    await req2
+      .input('oid', sql.Int, orderId)
+      .query(`
+        INSERT INTO OrderStatusHistory (OrderID, Status)
+        VALUES (@oid, 'Pending')
+      `);
+
+    const req3 = new sql.Request(transaction);
+    await req3
+      .input('qid', sql.Int, quoteId)
+      .input('oid', sql.Int, orderId)
+      .query(`
+        UPDATE Quotes
+        SET Status = 'Accepted',
+            ConvertedOrderID = @oid,
+            UpdatedAt = GETDATE()
+        WHERE QuoteID = @qid
+      `);
+
+    // ── Commit ────────────────────────────────────────────
+    await transaction.commit();
+
+    return getQuoteById(quoteId);
+
+  } catch (err) {
+    await transaction.rollback();
+    throw err;
   }
-
-  await pool2.request()
-    .input('oid', sql.Int, orderId)
-    .query("INSERT INTO OrderStatusHistory (OrderID,Status) VALUES (@oid,'Pending')");
-
-  // Mark quote as Accepted with linked order
-  await pool2.request()
-    .input('qid', sql.Int, quoteId)
-    .input('oid', sql.Int, orderId)
-    .query("UPDATE Quotes SET Status='Accepted', ConvertedOrderID=@oid, UpdatedAt=GETDATE() WHERE QuoteID=@qid");
-
-  return getQuoteById(quoteId);
 };
 
 const rejectQuote = async (quoteId, userId) => {

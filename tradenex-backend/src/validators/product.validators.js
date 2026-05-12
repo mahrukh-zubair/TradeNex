@@ -1,34 +1,39 @@
 'use strict';
 const Joi = require('joi');
 
-// FormData sends booleans as strings "true"/"false"
-// This custom validator handles both actual booleans and string booleans
 const flexibleBoolean = Joi.alternatives().try(
   Joi.boolean(),
   Joi.string().valid('true', 'false').custom((val) => val === 'true')
 ).default(false);
 
-// Handles numbers sent as strings from FormData
-const flexibleNumber = (min = 0) => Joi.alternatives().try(
-  Joi.number().min(min),
-  Joi.string().regex(/^\d+(\.\d+)?$/).custom((val) => parseFloat(val))
-);
+// Only accepts actual numbers or numeric strings like "1", "42"
+// Empty string and null are treated as "no category selected"
+const numericId = Joi.alternatives().try(
+  Joi.number().integer().positive(),
+  Joi.string().regex(/^\d+$/).custom((val) => parseInt(val))
+).optional().allow('', null);
 
 const createProductSchema = Joi.object({
-  categoryId:               flexibleNumber(1).required(),
+  categoryId:               numericId,
   sku:                      Joi.string().max(50).required(),
   name:                     Joi.string().max(120).required(),
   description:              Joi.string().max(2000).optional().allow('', null),
   specifications:           Joi.string().max(2000).optional().allow('', null),
-  basePrice:                flexibleNumber(0).required(),
-  stockQty:                 flexibleNumber(0).default(0),
+  basePrice:                Joi.alternatives().try(
+                              Joi.number().min(0),
+                              Joi.string().regex(/^\d+(\.\d+)?$/).custom(v => parseFloat(v))
+                            ).required(),
+  stockQty:                 Joi.alternatives().try(
+                              Joi.number().integer().min(0),
+                              Joi.string().regex(/^\d+$/).custom(v => parseInt(v))
+                            ).optional().allow('', null).default(0),
   hasTrademarkBadge:        flexibleBoolean,
   hasVerifiedSupplierLabel: flexibleBoolean,
   variants:                 Joi.string().optional().allow('', null),
 });
 
 const updateProductSchema = Joi.object({
-  categoryId:               Joi.number().integer().positive(),
+  categoryId:               Joi.number().integer().positive().optional(),
   name:                     Joi.string().max(120),
   description:              Joi.string().max(2000).allow('', null),
   specifications:           Joi.string().max(2000).allow('', null),
@@ -41,8 +46,11 @@ const updateProductSchema = Joi.object({
 
 const productQuerySchema = Joi.object({
   search:     Joi.string().max(100).optional().allow(''),
-  categoryId: Joi.number().integer().positive().optional(),
-  inStock:    Joi.string().valid('true', 'false').optional(),
+  categoryId: Joi.alternatives().try(
+                Joi.number().integer().positive(),
+                Joi.string().regex(/^\d+$/).custom(v => parseInt(v))
+              ).optional().allow('', null),
+  inStock:    Joi.string().valid('true', 'false', '').optional().allow(''),
   page:       Joi.number().integer().min(1).default(1),
   limit:      Joi.number().integer().min(1).max(100).default(12),
 });

@@ -10,5 +10,6 @@ router.use('/quotes',    require('./quote.routes'));
 router.use('/reviews',   require('./review.routes'));
 router.use('/queries',   require('./query.routes'));
 router.use('/analytics', require('./analytics.routes'));
+router.use('/batches', require('./batch.routes'));
 
 module.exports = router;

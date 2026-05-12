@@ -6,7 +6,7 @@ import Spinner from '../../components/common/Spinner';
 import Badge from '../../components/common/Badge';
 import Modal from '../../components/common/Modal';
 import { formatCurrency, formatDateTime } from '../../utils/formatters';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, RefreshCw } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export default function OrderDetail() {
@@ -17,6 +17,8 @@ export default function OrderDetail() {
   const [cancelModal, setCancelModal] = useState(false);
   const [reason, setReason]     = useState('');
   const [cancelling, setCancelling] = useState(false);
+  const [projectModal, setProjectModal] = useState(false);
+const [projectName, setProjectName]   = useState('');
 
   useEffect(() => {
     getMyOrderApi(id)
@@ -137,6 +139,75 @@ export default function OrderDetail() {
               Request Cancellation
             </button>
           )}
+          <div className="card p-4 bg-brand-50 border-brand-200">
+  <p className="text-sm font-semibold text-brand-800 mb-1">
+    🏗️ Track for Perfect Match
+  </p>
+  <p className="text-xs text-brand-600 mb-3">
+    Register this order to a project to enable batch-matched re-ordering later.
+  </p>
+  <button onClick={() => setProjectModal(true)}
+    className="btn-primary w-full text-sm flex items-center justify-center gap-2">
+    <RefreshCw size={14} /> Register to Project
+  </button>
+</div>
+
+{/* If order is delivered — offer re-order */}
+{order.OrderStatus === 'Delivered' && (
+  <button
+    onClick={() => navigate(`/reorder?project=Order%20%23${order.OrderID}`)}
+    className="btn-secondary w-full flex items-center justify-center gap-2 text-sm">
+    <RefreshCw size={14} /> Perfect Match Re-order
+  </button>
+)}
+
+{/* Project name modal */}
+<Modal open={projectModal} onClose={() => setProjectModal(false)} title="Register to Project">
+  <div className="space-y-4">
+    <p className="text-sm text-slate-600">
+      Give this order a project name so you can re-order matched batches later.
+    </p>
+    <div>
+      <label className="block text-sm font-semibold text-slate-700 mb-1.5">
+        Project Name *
+      </label>
+      <input value={projectName} onChange={e => setProjectName(e.target.value)}
+        className="input-base" placeholder="e.g. DHA Phase 6 - Bathroom Tiles" />
+    </div>
+    <div className="flex gap-3">
+      <button
+        onClick={async () => {
+          if (!projectName.trim()) return toast.error('Enter a project name');
+          try {
+            const { registerProjectApi } = await import('../../api/batch.api');
+            // Register each order item to the project
+            for (const item of order.items || []) {
+              if (!item.BatchID) continue;
+              await registerProjectApi({
+                projectName: projectName.trim(),
+                orderId:     order.OrderID,
+                orderItemId: item.OrderItemID,
+                batchId:     item.BatchID,
+                productId:   item.ProductID,
+                quantityUsed: item.Quantity,
+              });
+            }
+            toast.success('Order registered to project!');
+            setProjectModal(false);
+            setProjectName('');
+          } catch (e) {
+            toast.error(e.response?.data?.message || 'Failed to register');
+          }
+        }}
+        className="btn-primary flex-1">
+        Register
+      </button>
+      <button onClick={() => setProjectModal(false)} className="btn-secondary flex-1">
+        Cancel
+      </button>
+    </div>
+  </div>
+</Modal>
         </div>
       </div>
 
